@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ボックス呼吸法 インターバルタイマー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes boxExpand {
+    0% { transform: scale(0.6); }
+    25% { transform: scale(1); }
+    50% { transform: scale(1); }
+    75% { transform: scale(0.6); }
+    100% { transform: scale(0.6); }
+  }
+  .box-shape {
+    transition: width 0.8s ease, height 0.8s ease, border-radius 0.8s ease, box-shadow 0.4s ease;
+  }
+  .phase-text {
+    transition: opacity 0.3s ease;
+  }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start" id="mainBody">
+<div class="w-full max-w-2xl mx-auto p-5">
+  <!-- Header -->
+  <header class="text-center mb-6">
+    <h1 class="text-2xl font-bold mb-1" id="headerTitle">ボックス呼吸法</h1>
+    <p class="text-sm opacity-70">4-4-4-4秒のボックス呼吸でストレスを解放</p>
+  </header>
+
+  <!-- Theme selector -->
+  <div class="flex justify-center gap-2 mb-6">
+    <button onclick="setTheme('ocean')" id="theme-ocean" class="px-4 py-1.5 rounded-full text-sm font-medium" aria-label="深海テーマ">🌊 深海</button>
+    <button onclick="setTheme('sunset')" id="theme-sunset" class="px-4 py-1.5 rounded-full text-sm font-medium" aria-label="夕暮れテーマ">🌅 夕暮れ</button>
+    <button onclick="setTheme('forest')" id="theme-forest" class="px-4 py-1.5 rounded-full text-sm font-medium" aria-label="森テーマ">🌿 森</button>
+  </div>
+
+  <!-- Main Visual -->
+  <div class="flex flex-col items-center mb-8">
+    <!-- Box animation container -->
+    <div class="relative flex items-center justify-center mb-6" style="width:240px;height:240px;">
+      <!-- Corner indicators -->
+      <div id="corner-tl" class="absolute top-0 left-0 w-5 h-5 rounded-full opacity-40 transition-opacity duration-500"></div>
+      <div id="corner-tr" class="absolute top-0 right-0 w-5 h-5 rounded-full opacity-40 transition-opacity duration-500"></div>
+      <div id="corner-br" class="absolute bottom-0 right-0 w-5 h-5 rounded-full opacity-40 transition-opacity duration-500"></div>
+      <div id="corner-bl" class="absolute bottom-0 left-0 w-5 h-5 rounded-full opacity-40 transition-opacity duration-500"></div>
+
+      <!-- Outer glow ring -->
+      <div id="outerRing" class="absolute inset-0 rounded-2xl opacity-20 transition-all duration-1000"></div>
+
+      <!-- Box shape -->
+      <div id="boxShape" class="box-shape flex flex-col items-center justify-center shadow-2xl" style="width:140px;height:140px;border-radius:16px;">
+        <div id="phaseLabel" class="phase-text text-lg font-bold text-white mb-1">準備完了</div>
+        <div id="countdownNum" class="text-4xl font-black text-white">-</div>
+      </div>
+    </div>
+
+    <!-- Progress bar for current phase -->
+    <div class="w-64 h-2 rounded-full overflow-hidden mb-3" id="progressBg">
+      <div id="phaseProgress" class="h-full rounded-full transition-all duration-100" style="width:0%"></div>
+    </div>
+
+    <!-- Cycle info -->
+    <div class="text-center text-sm opacity-70" id="cycleInfo">
+      セッション: 0 / <span id="targetCyclesDisplay">∞</span> 回
+    </div>
+  </div>
+
+  <!-- Phase indicator dots -->
+  <div class="flex justify-center gap-4 mb-6">
+    <div class="flex flex-col items-center gap-1">
+      <div id="dot-0" class="w-3 h-3 rounded-full transition-all duration-300 bg-gray-300"></div>
+      <span class="text-xs opacity-60">吸気</span>
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <div id="dot-1" class="w-3 h-3 rounded-full transition-all duration-300 bg-gray-300"></div>
+      <span class="text-xs opacity-60">保持</span>
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <div id="dot-2" class="w-3 h-3 rounded-full transition-all duration-300 bg-gray-300"></div>
+      <span class="text-xs opacity-60">呼気</span>
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <div id="dot-3" class="w-3 h-3 rounded-full transition-all duration-300 bg-gray-300"></div>
+      <span class="text-xs opacity-60">保持</span>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="flex justify-center gap-4 mb-6">
+    <button id="btnStart" onclick="startStop()" class="px-8 py-3 rounded-xl text-white text-lg font-bold shadow-lg transition-all hover:scale-105 active:scale-95" aria-label="開始">▶ 開始</button>
+    <button onclick="resetTimer()" class="px-6 py-3 rounded-xl text-white text-sm font-bold shadow opacity-70 hover:opacity-100 transition" aria-label="リセット" id="btnReset">↺ リセット</button>
+  </div>
+
+  <!-- Settings -->
+  <div class="rounded-xl p-5 mb-5" id="settingsPanel">
+    <h2 class="font-semibold mb-4 text-sm opacity-80">フェーズ設定（秒）</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
+      <div class="text-center">
+        <label class="block text-xs opacity-70 mb-1" for="inhaleTime">吸気</label>
+        <input type="number" id="inhaleTime" min="2" max="10" value="4" class="w-full text-center rounded-lg px-2 py-2 text-lg font-bold border focus:ring-2 focus:outline-none bg-white" aria-label="吸気時間（秒）">
+      </div>
+      <div class="text-center">
+        <label class="block text-xs opacity-70 mb-1" for="hold1Time">保持1</label>
+        <input type="number" id="hold1Time" min="2" max="10" value="4" class="w-full text-center rounded-lg px-2 py-2 text-lg font-bold border focus:ring-2 focus:outline-none bg-white" aria-label="保持1時間（秒）">
+      </div>
+      <div class="text-center">
+        <label class="block text-xs opacity-70 mb-1" for="exhaleTime">呼気</label>
+        <input type="number" id="exhaleTime" min="2" max="10" value="4" class="w-full text-center rounded-lg px-2 py-2 text-lg font-bold border focus:ring-2 focus:outline-none bg-white" aria-label="呼気時間（秒）">
+      </div>
+      <div class="text-center">
+        <label class="block text-xs opacity-70 mb-1" for="hold2Time">保持2</label>
+        <input type="number" id="hold2Time" min="2" max="10" value="4" class="w-full text-center rounded-lg px-2 py-2 text-lg font-bold border focus:ring-2 focus:outline-none bg-white" aria-label="保持2時間（秒）">
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <label class="text-xs opacity-70" for="targetCycles">セッション回数</label>
+      <select id="targetCycles" class="border rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:outline-none bg-white" aria-label="セッション回数">
+        <option value="0">∞ 無限</option>
+        <option value="5">5回</option>
+        <option value="10">10回</option>
+        <option value="20">20回</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="rounded-xl p-5" id="statsPanel">
+    <h2 class="font-semibold mb-3 text-sm opacity-80">セッション統計</h2>
+    <div class="grid grid-cols-2 gap-4">
+      <div class="text-center">
+        <div class="text-2xl font-bold" id="statCycles">0</div>
+        <div class="text-xs opacity-60">完了サイクル数</div>
+      </div>
+      <div class="text-center">
+        <div class="text-2xl font-bold" id="statTime">0:00</div>
+        <div class="text-xs opacity-60">累積呼吸時間</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Themes
+const THEMES = {
+  ocean: {
+    body: 'bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900',
+    headerTitle: 'text-blue-100',
+    box: 'bg-gradient-to-br from-blue-500 to-cyan-400',
+    outerRing: 'bg-blue-400',
+    progressBg: 'bg-blue-900',
+    progressBar: 'bg-cyan-400',
+    corner: 'bg-cyan-300',
+    settings: 'bg-blue-900/40 border border-blue-800/50',
+    stats: 'bg-blue-900/40 border border-blue-800/50',
+    themeBtn: 'bg-blue-700/50 text-blue-100',
+    startBtn: 'bg-gradient-to-r from-cyan-500 to-blue-500',
+    resetBtn: 'bg-blue-800',
+    dotActive: 'bg-cyan-400',
+    phaseColors: ['#06b6d4','#3b82f6','#8b5cf6','#3b82f6'],
+    inputBorder: 'border-blue-700',
+    cycleInfo: 'text-blue-200',
+  },
+  sunset: {
+    body: 'bg-gradient-to-br from-rose-900 via-orange-900 to-amber-900',
+    headerTitle: 'text-orange-100',
+    box: 'bg-gradient-to-br from-orange-500 to-rose-400',
+    outerRing: 'bg-orange-400',
+    progressBg: 'bg-rose-900',
+    progressBar: 'bg-amber-400',
+    corner: 'bg-amber-300',
+    settings: 'bg-rose-900/40 border border-rose-800/50',
+    stats: 'bg-rose-900/40 border border-rose-800/50',
+    themeBtn: 'bg-rose-700/50 text-rose-100',
+    startBtn: 'bg-gradient-to-r from-amber-500 to-rose-500',
+    resetBtn: 'bg-rose-800',
+    dotActive: 'bg-amber-400',
+    phaseColors: ['#f59e0b','#f97316','#ec4899','#f97316'],
+    inputBorder: 'border-rose-700',
+    cycleInfo: 'text-orange-200',
+  },
+  forest: {
+    body: 'bg-gradient-to-br from-green-950 via-emerald-900 to-teal-900',
+    headerTitle: 'text-green-100',
+    box: 'bg-gradient-to-br from-emerald-500 to-teal-400',
+    outerRing: 'bg-emerald-400',
+    progressBg: 'bg-emerald-950',
+    progressBar: 'bg-teal-400',
+    corner: 'bg-teal-300',
+    settings: 'bg-emerald-900/40 border border-emerald-800/50',
+    stats: 'bg-emerald-900/40 border border-emerald-800/50',
+    themeBtn: 'bg-emerald-700/50 text-emerald-100',
+    startBtn: 'bg-gradient-to-r from-teal-500 to-emerald-500',
+    resetBtn: 'bg-emerald-900',
+    dotActive: 'bg-teal-400',
+    phaseColors: ['#10b981','#14b8a6','#22c55e','#14b8a6'],
+    inputBorder: 'border-emerald-700',
+    cycleInfo: 'text-green-200',
+  }
+};
+
+const PHASE_NAMES = ['吸気 ↑', '保持 ■', '呼気 ↓', '保持 ■'];
+const PHASE_LABELS = ['Inhale', 'Hold', 'Exhale', 'Hold'];
+
+let currentTheme = 'ocean';
+let isRunning = false;
+let intervalId = null;
+let currentPhase = 0;
+let currentSecond = 0;
+let completedCycles = 0;
+let totalSeconds = 0;
+let statsTimerId = null;
+
+// Load saved settings
+function loadSettings() {
+  const s = JSON.parse(localStorage.getItem('breathing_settings_v1') || '{}');
+  if (s.theme) currentTheme = s.theme;
+  if (s.inhale) document.getElementById('inhaleTime').value = s.inhale;
+  if (s.hold1) document.getElementById('hold1Time').value = s.hold1;
+  if (s.exhale) document.getElementById('exhaleTime').value = s.exhale;
+  if (s.hold2) document.getElementById('hold2Time').value = s.hold2;
+  if (s.target) document.getElementById('targetCycles').value = s.target;
+  if (s.totalSeconds) totalSeconds = s.totalSeconds;
+  if (s.completedCycles) completedCycles = s.completedCycles;
+  updateStats();
+}
+
+function saveSettings() {
+  localStorage.setItem('breathing_settings_v1', JSON.stringify({
+    theme: currentTheme,
+    inhale: document.getElementById('inhaleTime').value,
+    hold1: document.getElementById('hold1Time').value,
+    exhale: document.getElementById('exhaleTime').value,
+    hold2: document.getElementById('hold2Time').value,
+    target: document.getElementById('targetCycles').value,
+    totalSeconds,
+    completedCycles
+  }));
+}
+
+function getPhaseDurations() {
+  return [
+    parseInt(document.getElementById('inhaleTime').value) || 4,
+    parseInt(document.getElementById('hold1Time').value) || 4,
+    parseInt(document.getElementById('exhaleTime').value) || 4,
+    parseInt(document.getElementById('hold2Time').value) || 4,
+  ];
+}
+
+function setTheme(name) {
+  currentTheme = name;
+  applyTheme();
+  saveSettings();
+}
+
+function applyTheme() {
+  const t = THEMES[currentTheme];
+  const body = document.getElementById('mainBody');
+  body.className = `min-h-screen flex flex-col items-center justify-start text-white ${t.body}`;
+
+  document.getElementById('headerTitle').className = `text-2xl font-bold mb-1 ${t.headerTitle}`;
+  document.getElementById('boxShape').className = `box-shape flex flex-col items-center justify-center shadow-2xl ${t.box}`;
+  document.getElementById('progressBg').className = `w-64 h-2 rounded-full overflow-hidden mb-3 ${t.progressBg}`;
+  document.getElementById('phaseProgress').className = `h-full rounded-full transition-all duration-100 ${t.progressBar}`;
+  document.getElementById('outerRing').className = `absolute inset-0 rounded-2xl opacity-20 transition-all duration-1000 ${t.outerRing}`;
+  document.getElementById('settingsPanel').className = `rounded-xl p-5 mb-5 ${t.settings}`;
+  document.getElementById('statsPanel').className = `rounded-xl p-5 ${t.stats}`;
+  document.getElementById('btnStart').className = `px-8 py-3 rounded-xl text-white text-lg font-bold shadow-lg transition-all hover:scale-105 active:scale-95 ${t.startBtn}`;
+  document.getElementById('btnReset').className = `px-6 py-3 rounded-xl text-white text-sm font-bold shadow opacity-70 hover:opacity-100 transition ${t.resetBtn}`;
+  document.getElementById('cycleInfo').className = `text-center text-sm opacity-70 ${t.cycleInfo}`;
+
+  // Corners
+  ['tl','tr','br','bl'].forEach(c => {
+    document.getElementById('corner-'+c).className = `absolute ${c==='tl'?'top-0 left-0':c==='tr'?'top-0 right-0':c==='br'?'bottom-0 right-0':'bottom-0 left-0'} w-5 h-5 rounded-full opacity-40 transition-opacity duration-500 ${t.corner}`;
+  });
+
+  // Theme buttons
+  ['ocean','sunset','forest'].forEach(th => {
+    const btn = document.getElementById('theme-'+th);
+    btn.className = `px-4 py-1.5 rounded-full text-sm font-medium transition ${th === currentTheme ? THEMES[th].themeBtn + ' ring-2 ring-white/40' : 'bg-white/10 text-white/70 hover:bg-white/20'}`;
+  });
+}
+
+function updatePhaseDisplay() {
+  const t = THEMES[currentTheme];
+  const durations = getPhaseDurations();
+  const phaseDur = durations[currentPhase];
+  const remaining = phaseDur - currentSecond;
+  const pct = (currentSecond / phaseDur) * 100;
+
+  document.getElementById('phaseLabel').textContent = PHASE_NAMES[currentPhase];
+  document.getElementById('countdownNum').textContent = remaining;
+  document.getElementById('phaseProgress').style.width = pct + '%';
+
+  // Animate box
+  const box = document.getElementById('boxShape');
+  if (currentPhase === 0) { // Inhale - expand
+    const scale = 0.6 + (currentSecond / phaseDur) * 0.4;
+    box.style.width = Math.round(140 * scale / 0.6) + 'px';
+    box.style.height = Math.round(140 * scale / 0.6) + 'px';
+    box.style.borderRadius = '16px';
+  } else if (currentPhase === 1) { // Hold - full
+    box.style.width = '175px'; box.style.height = '175px'; box.style.borderRadius = '16px';
+  } else if (currentPhase === 2) { // Exhale - shrink
+    const scale = 1 - (currentSecond / phaseDur) * 0.4;
+    box.style.width = Math.round(175 * scale) + 'px';
+    box.style.height = Math.round(175 * scale) + 'px';
+    box.style.borderRadius = '16px';
+  } else { // Hold - small
+    box.style.width = '105px'; box.style.height = '105px'; box.style.borderRadius = '16px';
+  }
+
+  // Dots
+  for (let i = 0; i < 4; i++) {
+    const dot = document.getElementById('dot-'+i);
+    if (i === currentPhase) {
+      dot.style.backgroundColor = t.phaseColors[i];
+      dot.style.transform = 'scale(1.5)';
+      dot.style.boxShadow = `0 0 8px ${t.phaseColors[i]}`;
+    } else if (i < currentPhase) {
+      dot.style.backgroundColor = t.phaseColors[i] + '80';
+      dot.style.transform = 'scale(1)';
+      dot.style.boxShadow = 'none';
+    } else {
+      dot.style.backgroundColor = '#9ca3af';
+      dot.style.transform = 'scale(1)';
+      dot.style.boxShadow = 'none';
+    }
+  }
+}
+
+function updateStats() {
+  document.getElementById('statCycles').textContent = completedCycles;
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  document.getElementById('statTime').textContent = `${mins}:${String(secs).padStart(2,'0')}`;
+  const targetCycles = parseInt(document.getElementById('targetCycles').value) || 0;
+  document.getElementById('targetCyclesDisplay').textContent = targetCycles === 0 ? '∞' : targetCycles;
+  document.getElementById('cycleInfo').innerHTML = `セッション: ${completedCycles} / <span id="targetCyclesDisplay">${targetCycles === 0 ? '∞' : targetCycles}</span> 回`;
+}
+
+function tick() {
+  const durations = getPhaseDurations();
+  currentSecond++;
+  totalSeconds++;
+  updatePhaseDisplay();
+
+  if (currentSecond >= durations[currentPhase]) {
+    currentSecond = 0;
+    currentPhase = (currentPhase + 1) % 4;
+
+    if (currentPhase === 0) {
+      completedCycles++;
+      const targetCycles = parseInt(document.getElementById('targetCycles').value) || 0;
+      if (targetCycles > 0 && completedCycles >= targetCycles) {
+        stopTimer(true);
+        return;
+      }
+    }
+  }
+  updateStats();
+  saveSettings();
+}
+
+function startStop() {
+  if (isRunning) { stopTimer(false); }
+  else { startTimer(); }
+}
+
+function startTimer() {
+  isRunning = true;
+  document.getElementById('btnStart').innerHTML = '⏸ 一時停止';
+  intervalId = setInterval(tick, 1000);
+}
+
+function stopTimer(completed = false) {
+  isRunning = false;
+  clearInterval(intervalId);
+  document.getElementById('btnStart').innerHTML = completed ? '✓ 完了！' : '▶ 再開';
+  if (completed) {
+    document.getElementById('phaseLabel').textContent = '完了！';
+    document.getElementById('countdownNum').textContent = '✓';
+    setTimeout(() => { document.getElementById('btnStart').innerHTML = '▶ 開始'; }, 3000);
+  }
+  saveSettings();
+}
+
+function resetTimer() {
+  stopTimer(false);
+  currentPhase = 0;
+  currentSecond = 0;
+  document.getElementById('phaseLabel').textContent = '準備完了';
+  document.getElementById('countdownNum').textContent = '-';
+  document.getElementById('phaseProgress').style.width = '0%';
+  const box = document.getElementById('boxShape');
+  box.style.width = '140px'; box.style.height = '140px';
+  for (let i = 0; i < 4; i++) {
+    const dot = document.getElementById('dot-'+i);
+    dot.style.backgroundColor = '#9ca3af';
+    dot.style.transform = 'scale(1)';
+    dot.style.boxShadow = 'none';
+  }
+  document.getElementById('btnStart').innerHTML = '▶ 開始';
+}
+
+// Keyboard nav
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+    e.preventDefault(); startStop();
+  }
+  if (e.code === 'KeyR' && e.target.tagName !== 'INPUT') resetTimer();
+});
+
+loadSettings();
+applyTheme();
+updateStats();
+</script>
+</body>
+</html>
